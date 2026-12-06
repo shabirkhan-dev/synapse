@@ -1,0 +1,117 @@
+# API and worker only, for a split host (docs/runbooks/deployment.md#split-hosting): the console runs
+# elsewhere (Vercel) and Postgres is a managed database reached through DATABASE_URL. Caddy terminates
+# TLS for API_HOST. From the repo root:
+#   cp deploy/.env.example deploy/.env   # fill it in, including DATABASE_URL
+#   docker compose -f deploy/compose.api.yml --env-file deploy/.env up -d --build
+
+name: synapse-api
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-build: &build
+  context: ..
+  network: ${BUILD_NETWORK:-default}
+  secrets: [build_ca]
+
+services:
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    environment:
+      API_HOST: ${API_HOST:?Set API_HOST, e.g. api.example.com}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL for certificate notices}
+    volumes:
+      - ./Caddyfile.api:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    logging: *logging
+
+  api:
+    build:
+      <<: *build
+      dockerfile: apps/api/Dockerfile
+    image: ${IMAGE_PREFIX:-synapse}/api:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 8000
+      SERVICE_NAME: synapse-api
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL (managed Postgres with pgvector; use the direct, not pooled, connection)}
+      DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-5}
+      RUN_MIGRATIONS: "true"
+      TRUST_PROXY: "true"
+      APP_URL: https://${CONSOLE_HOST:?Set CONSOLE_HOST, the console's address}
+      CORS_ORIGIN: https://${CONSOLE_HOST}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET (32+ random characters)}
+      AUTH_ENCRYPTION_KEY: ${AUTH_ENCRYPTION_KEY:?Set AUTH_ENCRYPTION_KEY (openssl rand -base64 32)}
+      RESEND_API_KEY: ${RESEND_API_KEY:?Set RESEND_API_KEY (production sends real emails)}
+      EMAIL_FROM: ${EMAIL_FROM:-Synapse <synapse@rabtx.dev>}
+      AI_CHAT_PROVIDER: ${AI_CHAT_PROVIDER:-openai-compatible}
+      AI_EMBEDDING_PROVIDER: ${AI_EMBEDDING_PROVIDER:-openai-compatible}
+      AI_BASE_URL: ${AI_BASE_URL:-https://openrouter.ai/api/v1}
+      AI_PROVIDER_NAME: ${AI_PROVIDER_NAME:-openrouter}
+      AI_API_KEY: ${AI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GOOGLE_GENERATIVE_AI_API_KEY: ${GOOGLE_GENERATIVE_AI_API_KEY:-}
+      COHERE_API_KEY: ${COHERE_API_KEY:-}
+      AI_CHAT_MODEL: ${AI_CHAT_MODEL:-openai/gpt-4o-mini}
+      AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-openai/text-embedding-3-small}
+      AI_RERANK_PROVIDER: ${AI_RERANK_PROVIDER:-}
+      AI_MODEL_PRICES: ${AI_MODEL_PRICES:-}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-https://cloud.langfuse.com}
+      LOG_FORMAT: json
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8000/api/v1/health/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    logging: *logging
+
+  worker:
+    build:
+      <<: *build
+      dockerfile: apps/worker/Dockerfile
+    image: ${IMAGE_PREFIX:-synapse}/worker:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      SERVICE_NAME: synapse-worker
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
+      DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-5}
+      AI_EMBEDDING_PROVIDER: ${AI_EMBEDDING_PROVIDER:-openai-compatible}
+      AI_BASE_URL: ${AI_BASE_URL:-https://openrouter.ai/api/v1}
+      AI_PROVIDER_NAME: ${AI_PROVIDER_NAME:-openrouter}
+      AI_API_KEY: ${AI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GOOGLE_GENERATIVE_AI_API_KEY: ${GOOGLE_GENERATIVE_AI_API_KEY:-}
+      COHERE_API_KEY: ${COHERE_API_KEY:-}
+      AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-openai/text-embedding-3-small}
+      LOG_FORMAT: json
+    depends_on:
+      # The API applies migrations before it reports healthy.
+      api:
+        condition: service_healthy
+    logging: *logging
+
+secrets:
+  build_ca:
+    file: ${BUILD_CA_FILE:-/dev/null}
+
+volumes:
+  caddy_data:
+  caddy_config:

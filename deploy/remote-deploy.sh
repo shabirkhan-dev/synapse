@@ -25,11 +25,15 @@ fi
 git fetch --quiet --tags origin
 git checkout --quiet --detach "$ref"
 
+# COMPOSE_FILE picks the topology: deploy/compose.yml (whole stack) or deploy/compose.api.yml (API and
+# worker, console hosted elsewhere). Pulls every image that file names; the images come from CI.
+compose_file=${COMPOSE_FILE:-deploy/compose.yml}
+
 compose() {
-	IMAGE_PREFIX=$prefix IMAGE_TAG=$tag docker compose -f deploy/compose.yml --env-file deploy/.env "$@"
+	IMAGE_PREFIX=$prefix IMAGE_TAG=$tag docker compose -f "$compose_file" --env-file deploy/.env "$@"
 }
 
-compose pull --quiet api worker console
+compose pull --quiet
 # --no-build: the images come from CI; --wait: return only once health checks pass.
 compose up -d --no-build --remove-orphans --wait --wait-timeout 300
 compose ps

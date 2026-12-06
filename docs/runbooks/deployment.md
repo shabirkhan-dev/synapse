@@ -1,6 +1,6 @@
 # Deployment
 
-> **Status:** Live (single host, `deploy/compose.yml`) · Live — CD builds and pushes images to GHCR
+> **Status:** Live (single host, `deploy/compose.yml`) · Planned — split hosting, `deploy/compose.api.yml` (syn-096), not yet run on a real host · Live — CD builds and pushes images to GHCR
 > (`.github/workflows/cd.yml`, syn-052) · Planned — the SSH deploy runs once the host secrets below
 > are set (tested against a local registry, not yet against a real host).
 
@@ -22,6 +22,32 @@ API, worker, console, Postgres (pgvector) and a daily `pg_dump`.
 6. **Check:** `docker compose -f deploy/compose.yml --env-file deploy/.env ps` shows `api`,
    `console`, `postgres` healthy; `curl https://api.<domain>/api/v1/health/ready` says
    `"database":"ok"`; sign up in the console and open the emailed verification link.
+
+## Split hosting (syn-096)
+
+For free or already-owned infrastructure: the **console on Vercel**, the **API and worker on one VM**
+(`deploy/compose.api.yml`, Caddy for `API_HOST` only) and **Postgres with pgvector on a managed
+database** (Neon, Supabase or similar). The API stays on the same registrable domain as the console
+(ADR-0007), so use `console.<domain>` and `api.<domain>`.
+
+1. **Database:** create a project, enable the `vector` extension, and copy the direct (not pooled)
+   connection string into `DATABASE_URL` in `deploy/.env`. Pick the region closest to the VM.
+2. **VM:** Docker Engine with Compose v2.20+, ports 80 and 443 open, the repo cloned at `DEPLOY_PATH`.
+   `API_HOST` DNS points at the VM.
+3. **Settings:** `deploy/.env` from `deploy/.env.example`. Required: `CONSOLE_HOST`, `API_HOST`,
+   `ACME_EMAIL`, `DATABASE_URL`, `JWT_SECRET`, `AUTH_ENCRYPTION_KEY`, `RESEND_API_KEY`, a model key.
+4. **Start:** `docker compose -f deploy/compose.api.yml --env-file deploy/.env up -d --build`, then
+   `curl https://api.<domain>/api/v1/health/ready` should report `"database":"ok"`.
+5. **Console on Vercel:** import the repo, set the project's root directory to `apps/console`, set the
+   build-time variable `NEXT_PUBLIC_API_URL=https://api.<domain>/api/v1`, and add `console.<domain>` as a
+   custom domain. `CONSOLE_HOST` in `deploy/.env` must match that domain (it sets CORS and the app URL).
+6. **Continuous deploys to the VM:** set the environment variable `DEPLOY_COMPOSE=deploy/compose.api.yml`
+   (in GitHub → Settings → Environments, with the other deploy variables above). The pipeline then
+   deploys API and worker only. The console image is still built when `API_HOST` is set; it is unused on
+   this topology.
+
+The database runs outside the VM, so the backups in this runbook do not apply to it: use the
+provider's backups or restore points.
 
 ## Continuous deployment (syn-052)
 

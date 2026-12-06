@@ -33,7 +33,8 @@ if [ -n "${REGISTRY_TOKEN:-}" ]; then
 	printf '%s' "$REGISTRY_TOKEN" | remote docker login ghcr.io -u "${REGISTRY_USER:-github-actions}" --password-stdin
 fi
 status=0
-remote "cd $(printf '%q' "$path") && deploy/remote-deploy.sh $(printf '%q ' "$REF" "$TAG" "$PREFIX")" || status=$?
+compose_file=${DEPLOY_COMPOSE:-deploy/compose.yml}
+remote "cd $(printf '%q' "$path") && COMPOSE_FILE=$(printf '%q' "$compose_file") deploy/remote-deploy.sh $(printf '%q ' "$REF" "$TAG" "$PREFIX")" || status=$?
 remote docker logout ghcr.io >/dev/null || true
 if [ "$status" -ne 0 ]; then
 	summary "Deploy of \`$TAG\` to \`$DEPLOY_HOST\` failed (exit $status)."
