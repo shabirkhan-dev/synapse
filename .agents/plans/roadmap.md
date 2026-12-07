@@ -140,5 +140,6 @@ contextual retrieval and Ragas.
 | Company SSO with OpenID Connect per team, domains proven by DNS (ADR-0009; SAML not done) | ✅ | syn-094 |
 | Open-source release files: public README, contributing guide, security policy, code of conduct | ✅ | syn-095 |
 | Split hosting: API and worker on a free VM, console on Vercel, managed Postgres (compose.api.yml) | 🔄 | syn-096 |
+| Upload: 503 (not 500) when the embedding provider is unreachable | ✅ | syn-097 |
 
 Cards are raised for "—" rows when they become the next two or three steps.
