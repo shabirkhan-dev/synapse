@@ -8,6 +8,7 @@ import {
 } from "@synapse/core/contracts";
 import type { AnswerProvenance } from "@synapse/core/types";
 import { isSynapseError } from "@synapse/core/errors";
+import { isRetryableError } from "@synapse/reliability";
 import { EMBEDDING_DIMENSIONS } from "@synapse/database/schema";
 import {
 	createIngestionPipeline,
@@ -591,7 +592,10 @@ function accessForbiddenError(): AppError {
 	});
 }
 
-/** Map knowledge errors to API errors; anything else is rethrown unchanged. */
+/**
+ * Map knowledge errors to API errors; anything else is rethrown unchanged. A provider the API cannot
+ * reach (or that is busy) is a 503 for the caller to retry, not an internal error.
+ */
 function toAppError(error: unknown): never {
 	if (isSynapseError(error) && error.code === KNOWLEDGE_ERROR_CODES.EMBEDDING_DIMENSION_MISMATCH) {
 		throw new AppError({
@@ -599,6 +603,14 @@ function toAppError(error: unknown): never {
 			code: RAG_ERROR_CODES.EMBEDDING_DIMENSION_MISMATCH,
 			message: error.message,
 			...(error.details ? { details: error.details } : {}),
+			cause: error,
+		});
+	}
+	if (isRetryableError(error)) {
+		throw new AppError({
+			statusCode: HTTP_STATUS.SERVICE_UNAVAILABLE,
+			code: RAG_ERROR_CODES.EMBEDDING_UNAVAILABLE,
+			message: RAG_MESSAGES.EMBEDDING_UNAVAILABLE,
 			cause: error,
 		});
 	}

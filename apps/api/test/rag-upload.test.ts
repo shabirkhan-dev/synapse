@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import { MockEmbeddingModelV4 } from "ai/test";
+
 import { PDF_ERROR_CODES } from "@synapse/core/contracts";
 import { SynapseError } from "@synapse/core/errors";
 
@@ -47,6 +49,23 @@ async function chunkText(app: ReturnType<typeof buildTestApp>["app"], id: string
 }
 
 describe("POST /rag/documents/upload", () => {
+	test("answers 503 when the embedding provider cannot be reached", async () => {
+		const embeddingModel = new MockEmbeddingModelV4({
+			maxEmbeddingsPerCall: 100,
+			doEmbed: async () => {
+				throw new TypeError("fetch failed");
+			},
+		});
+		const { app } = buildTestApp({ embeddingModel });
+		const response = await upload(app, {
+			name: "notes.txt",
+			body: "Refunds are issued within 30 days.",
+		});
+		expect(response.status).toBe(503);
+		const body = (await response.json()) as DocumentBody;
+		expect(body.error?.code).toBe("RAG_EMBEDDING_UNAVAILABLE");
+	});
+
 	test("stores a Markdown file under its name, as written", async () => {
 		const { app } = buildTestApp();
 		const response = await upload(app, {

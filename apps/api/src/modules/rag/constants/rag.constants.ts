@@ -2,6 +2,7 @@ export const RAG_ERROR_CODES = {
 	EMPTY_DOCUMENT: "RAG_EMPTY_DOCUMENT",
 	DOCUMENT_NOT_FOUND: "RAG_DOCUMENT_NOT_FOUND",
 	EMBEDDING_DIMENSION_MISMATCH: "RAG_EMBEDDING_DIMENSION_MISMATCH",
+	EMBEDDING_UNAVAILABLE: "RAG_EMBEDDING_UNAVAILABLE",
 	UNSUPPORTED_FILE: "RAG_UNSUPPORTED_FILE",
 	FILE_HAS_NO_TEXT: "RAG_FILE_HAS_NO_TEXT",
 	FILE_UNREADABLE: "RAG_FILE_UNREADABLE",
@@ -34,6 +35,8 @@ export const RAG_MESSAGES = {
 		"Only the person who added this document, owners and admins can change who sees it or delete it",
 	DUPLICATE_OF_RESTRICTED:
 		"This text is already in the organization, in a document you have not been given access to",
+	EMBEDDING_UNAVAILABLE:
+		"The AI provider could not be reached or is busy, so this text was not saved. Try again shortly",
 	UNSUPPORTED_FILE: "Upload a .txt, .md or .pdf file",
 	FILE_HAS_NO_TEXT:
 		"This file has no text to search. A scanned PDF needs text recognition (OCR) first",

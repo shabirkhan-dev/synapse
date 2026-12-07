@@ -82,10 +82,17 @@ jobs:
         if: matrix.app == 'console'
         env:
           API_HOST: ${{ vars.API_HOST }}
+          CONSOLE_ON_VERCEL: ${{ vars.CONSOLE_ON_VERCEL }}
           REF_TYPE: ${{ github.ref_type }}
         # The console inlines the API URL at build time; a wrong one ships a broken console. A
-        # release fails without it; main skips the console with a note until it is set.
+        # release fails without it; main skips the console with a note until it is set. When the
+        # console is hosted elsewhere (Vercel, syn-096), no console image is built at all.
         run: |
+          if [ "$CONSOLE_ON_VERCEL" = "true" ]; then
+            echo "::notice::Console image skipped: the console is hosted on Vercel (CONSOLE_ON_VERCEL)."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ -z "$API_HOST" ]; then
             if [ "$REF_TYPE" = tag ]; then
               echo "::error::Set the repository variable API_HOST (e.g. api.example.com) before releasing."
